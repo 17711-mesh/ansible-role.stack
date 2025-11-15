@@ -1,0 +1,37 @@
+mesh_17711_stack__user: "ops"
+mesh_17711_stack__manage_user: true
+
+mesh_17711_stack__quadlet_dir: "/home/{{ mesh_17711_stack__user }}/.config/containers/systemd"
+
+mesh_17711_stack__unit_name: "dns-stack"
+
+# Where the input compose file lives
+mesh_17711_stack__compose_file_path: "/tmp/dns-stack.compose.yml"
+
+# compose-to-quadlet role path (dev: relative, prod: Galaxy name)
+mesh_17711_stack__compose_role_path: "../../ansible-role.compose-to-quadlet"
+
+# Lifecycle / behavior
+mesh_17711_stack__ensure_present: true          # true = deploy, false = undeploy
+mesh_17711_stack__enable: true                  # systemd enable/disable
+mesh_17711_stack__state: "started"              # started|stopped|restarted
+mesh_17711_stack__enable_linger: true           # allow rootless services after logout
+
+# Whether this role should also generate Quadlet units from a Compose file
+mesh_17711_compose_to_quadlet__generate_units: false
+
+# Path to the Compose YAML file to convert
+mesh_17711_compose_to_quadlet__compose_file_path: null
+
+# Directory where Quadlet units will be written
+mesh_17711_compose_to_quadlet__output_dir: null
+
+# Optional logical stack name (if your CLI supports it)
+mesh_17711_compose_to_quadlet__stack_name: null
+
+# Extra CLI args (list of strings) forwarded to the compose-to-quadlet tool
+mesh_17711_compose_to_quadlet__extra_args: []
+
+# Owner / group of the generated Quadlet units (by default: current Ansible user)
+mesh_17711_compose_to_quadlet__owner: "{{ ansible_user_id | default('root') }}"
+mesh_17711_compose_to_quadlet__group: "{{ ansible_user_gid | default('root') }}"

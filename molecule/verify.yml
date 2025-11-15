@@ -1,0 +1,138 @@
+---
+- name: Verify
+  hosts: all
+  become: false
+
+  vars:
+    mesh_17711_stack__name: "demo"
+    mesh_17711_stack__user: "ops"
+    mesh_17711_stack__quadlet_dir: "/home/ops/.config/containers/systemd"
+    mesh_17711_stack__run_dir: "/home/ops/.config/containers/17711/stack/run"
+    mesh_17711_stack__unit_name: "stack-demo"
+    mesh_17711_stack__quadlet_target_unit: "stack-demo"
+    mesh_17711_stack__compose_file_path: "/tmp/demo-stack.compose.yml"
+    mesh_17711_stack__compose_role_path: "mesh_17711.compose_to_quadlet"
+    mesh_17711_stack__ops_user: "ops"
+    mesh_17711_stack__manage_user: false
+    mesh_17711_stack__ensure_present: true
+    mesh_17711_stack__state: "started"
+    mesh_17711_stack__enable: true
+    mesh_17711_stack__action: "deploy"
+    mesh_17711_stack__enable_linger: false
+
+  tasks:
+    - name: Check that stack user home directory exists
+      ansible.builtin.stat:
+        path: "/home/{{ mesh_17711_stack__user }}"
+      register: stack_user_home
+
+    - name: Assert stack user home directory exists
+      ansible.builtin.assert:
+        that:
+          - stack_user_home.stat.exists
+          - stack_user_home.stat.isdir
+          - stack_user_home.stat.pw_name == mesh_17711_stack__user
+
+    - name: Check that Quadlet directory exists
+      ansible.builtin.stat:
+        path: "{{ mesh_17711_stack__quadlet_dir }}"
+      register: quadlet_dir
+
+    - name: Assert Quadlet directory exists with correct owner
+      ansible.builtin.assert:
+        that:
+          - quadlet_dir.stat.exists
+          - quadlet_dir.stat.isdir
+          - quadlet_dir.stat.pw_name == mesh_17711_stack__user
+
+    - name: Check container unit files
+      ansible.builtin.stat:
+        path: "{{ mesh_17711_stack__quadlet_dir }}/{{ item }}"
+      loop:
+        - "demo.container"
+      register: container_units
+
+    - name: Assert container unit files exist and are owned by stack user
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.isreg
+          - item.stat.pw_name == mesh_17711_stack__user
+        fail_msg: "Container unit {{ item.stat.path | default(item.item) }} is missing or has wrong owner"
+      loop: "{{ container_units.results }}"
+
+    - name: Check network unit file
+      ansible.builtin.stat:
+        path: "{{ mesh_17711_stack__quadlet_dir }}/default.network"
+      register: network_unit
+
+    - name: Assert network unit exists and is owned by stack user
+      ansible.builtin.assert:
+        that:
+          - network_unit.stat.exists
+          - network_unit.stat.isreg
+          - network_unit.stat.pw_name == mesh_17711_stack__user
+
+    - name: Check volume unit file
+      ansible.builtin.stat:
+        path: "{{ mesh_17711_stack__quadlet_dir }}/demo-data.volume"
+      register: volume_unit
+
+    - name: Assert volume unit exists and is owned by stack user
+      ansible.builtin.assert:
+        that:
+          - volume_unit.stat.exists
+          - volume_unit.stat.isreg
+          - volume_unit.stat.pw_name == mesh_17711_stack__user
+
+    - name: Check run directory exists
+      ansible.builtin.stat:
+        path: "{{ mesh_17711_stack__run_dir }}"
+      register: run_dir
+
+    - name: Assert run directory exists
+      ansible.builtin.assert:
+        that:
+          - run_dir.stat.exists
+          - run_dir.stat.isdir
+
+    - name: Find run files for this stack
+      ansible.builtin.find:
+        paths: "{{ mesh_17711_stack__run_dir }}"
+        patterns: "mesh-17711-stack-{{ mesh_17711_stack__name }}-*.run"
+        file_type: file
+      register: run_files
+
+    - name: Assert at least one run file exists
+      ansible.builtin.assert:
+        that:
+          - run_files.matched | int >= 1
+        fail_msg: "No run file found for stack {{ mesh_17711_stack__name }}"
+
+    # Idempotence: run role again with same vars and ensure no change
+    - name: Run mesh_17711.stack role again (idempotence check)
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../.."
+      vars:
+        mesh_17711_stack__name: "{{ mesh_17711_stack__name }}"
+        mesh_17711_stack__user: "{{ mesh_17711_stack__user }}"
+        mesh_17711_stack__ops_user: "{{ mesh_17711_stack__ops_user }}"
+        mesh_17711_stack__manage_user: "{{ mesh_17711_stack__manage_user }}"
+        mesh_17711_stack__quadlet_dir: "{{ mesh_17711_stack__quadlet_dir }}"
+        mesh_17711_stack__run_dir: "{{ mesh_17711_stack__run_dir }}"
+        mesh_17711_stack__compose_file_path: "{{ mesh_17711_stack__compose_file_path }}"
+        mesh_17711_stack__compose_role_path: "{{ mesh_17711_stack__compose_role_path }}"
+        mesh_17711_stack__unit_name: "{{ mesh_17711_stack__unit_name }}"
+        mesh_17711_stack__quadlet_target_unit: "{{ mesh_17711_stack__quadlet_target_unit }}"
+        mesh_17711_stack__ensure_present: "{{ mesh_17711_stack__ensure_present }}"
+        mesh_17711_stack__state: "{{ mesh_17711_stack__state }}"
+        mesh_17711_stack__enable: "{{ mesh_17711_stack__enable }}"
+        mesh_17711_stack__action: "{{ mesh_17711_stack__action }}"
+        mesh_17711_stack__enable_linger: "{{ mesh_17711_stack__enable_linger }}"
+      register: idempotence_result
+
+    - name: Assert no changes were made on second run
+      ansible.builtin.assert:
+        that:
+          - not idempotence_result is changed
+        fail_msg: "Idempotence check failed: the role reported changes on second run."

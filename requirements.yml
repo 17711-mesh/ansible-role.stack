@@ -1,0 +1,6 @@
+---
+roles:
+  - name: mesh_17711.compose_to_quadlet
+    src: https://github.com/17711-mesh/ansible-role.compose-to-quadlet.git
+    version: v0.1.0 
+

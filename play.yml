@@ -1,0 +1,22 @@
+---
+- name: Manage DNS stack via generic mesh_17711.stack role
+  hosts: all
+  become: true
+
+  vars:
+    mesh_17711_stack__name: "dns"
+    mesh_17711_stack__ops_user: "ops"
+    mesh_17711_stack__quadlet_dir: "/home/ops/.config/containers/systemd"
+    mesh_17711_stack__compose_file_path: "/tmp/dns-stack.compose.yml"
+    mesh_17711_stack__quadlet_target_unit: "dns-stack"
+
+    # Example: deploy + enable + start + create run file
+    mesh_17711_stack__action: "deploy"
+
+  tasks:
+    - name: Apply generic stack orchestration
+      ansible.builtin.import_role:
+        name: "{{ playbook_dir }}/../ansible-role.stack"
+      tags:
+        - mesh_17711_stack
+        - stack

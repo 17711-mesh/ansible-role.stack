@@ -1,0 +1,48 @@
+---
+galaxy_info:
+  role_name: stack
+  namespace: mesh_17711
+
+  author: "The 17711 Frame"
+  description: >
+    Generic stack orchestration role for 17711 Mesh, using Quadlet units
+    generated from Compose files. Provides a unified interface to
+    deploy, enable, disable, start, stop and restart systemd user targets
+    for container stacks.
+
+  company: "The 17711 Frame"
+  license: "MIT"
+
+  min_ansible_version: "2.15"
+
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+        - trixie
+    - name: Ubuntu
+      versions:
+        - jammy
+        - noble
+
+  galaxy_tags:
+    - containers
+    - systemd
+    - quadlet
+    - docker
+    - podman
+    - stack
+    - orchestration
+    - 17711
+
+  # Optional metadata for Galaxy / documentation
+  issue_tracker_url: "https://github.com/17711-mesh/ansible-role.stack/issues"
+  repository: "https://github.com/17711-mesh/ansible-role.stack"
+
+  collections:
+    - community.general
+
+dependencies:
+  # Logical dependency on the Quadlet conversion role
+  - role: mesh_17711.compose_to_quadlet
+  

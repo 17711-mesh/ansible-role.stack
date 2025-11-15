@@ -1,0 +1,175 @@
+---
+# Generic orchestration of a Quadlet-based stack using a Compose file
+
+- name: Ensure stack user exists (optional)
+  ansible.builtin.user:
+    name: "{{ mesh_17711_stack__user }}"
+    state: present
+    create_home: true
+    shell: /bin/bash
+  when: mesh_17711_stack__manage_user
+  tags: [mesh_17711_stack, mesh_17711_stack_user]
+
+- name: Ensure Quadlet directory exists for stack user
+  ansible.builtin.file:
+    path: "{{ mesh_17711_stack__quadlet_dir }}"
+    state: directory
+    owner: "{{ mesh_17711_stack__user }}"
+    group: "{{ mesh_17711_stack__user }}"
+    mode: "0755"
+  tags: [mesh_17711_stack, mesh_17711_stack_quadlet]
+
+
+- name: Ensure Quadlet directory exists
+  become: true
+  become_user: "{{ mesh_17711_stack__ops_user }}"
+  ansible.builtin.file:
+    path: "{{ mesh_17711_stack__quadlet_dir }}"
+    state: directory
+    mode: "0755"
+  tags:
+    - mesh_17711_stack
+    - stack
+    - stack_paths
+
+- name: Ensure stack state/run directories exist
+  become: true
+  become_user: "{{ mesh_17711_stack__ops_user }}"
+  ansible.builtin.file:
+    path: "{{ mesh_17711_stack__run_dir }}"
+    state: directory
+    mode: "0755"
+  tags:
+    - mesh_17711_stack
+    - stack
+    - stack_state
+
+# ---------------------------------------------------------------------------
+# Compose → Quadlet generation (uses the existing role by relative path)
+# ---------------------------------------------------------------------------
+
+- name: Generate Quadlet units for this stack (Compose → Quadlet; rootless, user scope)
+  become: true
+  become_user: "{{ mesh_17711_stack__user }}"
+  import_role:
+    name: "{{ mesh_17711_stack__compose_role_path }}"
+  vars:
+    mesh_17711_compose_to_quadlet__compose_file_path: "{{ mesh_17711_stack__compose_file_path }}"
+    mesh_17711_compose_to_quadlet__output_dir: "{{ mesh_17711_stack__quadlet_dir }}"
+  when: mesh_17711_stack__ensure_present
+  tags: [mesh_17711_stack, mesh_17711_stack_quadlet, mesh_17711_stack_deploy]
+
+- name: Enable linger for stack user (rootless persistent services)
+  become: true
+  ansible.builtin.command: "loginctl enable-linger {{ mesh_17711_stack__user }}"
+  changed_when: false   # idempotent enough for our usage
+  when: mesh_17711_stack__enable_linger
+  tags: [mesh_17711_stack, mesh_17711_stack_systemd]
+
+- name: Ensure stack target is in requested state (rootless systemd --user)
+  become: true
+  become_user: "{{ mesh_17711_stack__user }}"
+  ansible.builtin.systemd:
+    name: "{{ mesh_17711_stack__unit_name }}.target"
+    scope: user
+    state: "{{ mesh_17711_stack__state }}"
+    enabled: "{{ mesh_17711_stack__enable }}"
+    daemon_reload: true
+  when: mesh_17711_stack__ensure_present
+  tags: [mesh_17711_stack, mesh_17711_stack_systemd, mesh_17711_stack_run]
+
+
+# ---------------------------------------------------------------------------
+# Systemd user target management
+# ---------------------------------------------------------------------------
+
+- name: Stop stack target when requested
+  become: true
+  become_user: "{{ mesh_17711_stack__ops_user }}"
+  ansible.builtin.systemd:
+    name: "{{ mesh_17711_stack__quadlet_target_unit }}.target"
+    state: stopped
+    scope: user
+  when: mesh_17711_stack__action in ["stop", "restart", "undeploy"]
+  tags:
+    - mesh_17711_stack
+    - stack
+    - stack_stop
+    - stack_manage
+
+- name: Disable stack target when requested
+  become: true
+  become_user: "{{ mesh_17711_stack__ops_user }}"
+  ansible.builtin.systemd:
+    name: "{{ mesh_17711_stack__quadlet_target_unit }}.target"
+    enabled: false
+    scope: user
+  when: mesh_17711_stack__action in ["disable", "undeploy"]
+  tags:
+    - mesh_17711_stack
+    - stack
+    - stack_disable
+    - stack_manage
+
+- name: Start stack target when requested
+  become: true
+  become_user: "{{ mesh_17711_stack__ops_user }}"
+  ansible.builtin.systemd:
+    name: "{{ mesh_17711_stack__quadlet_target_unit }}.target"
+    state: started
+    scope: user
+  when: mesh_17711_stack__action in ["deploy", "start", "restart"]
+  tags:
+    - mesh_17711_stack
+    - stack
+    - stack_start
+    - stack_manage
+
+- name: Enable stack target when requested
+  become: true
+  become_user: "{{ mesh_17711_stack__ops_user }}"
+  ansible.builtin.systemd:
+    name: "{{ mesh_17711_stack__quadlet_target_unit }}.target"
+    enabled: true
+    scope: user
+  when: mesh_17711_stack__action in ["deploy", "enable"]
+  tags:
+    - mesh_17711_stack
+    - stack
+    - stack_enable
+    - stack_manage
+
+# ---------------------------------------------------------------------------
+# Run-state tracking file: ~/.config/containers/17711/stack/run/<stack>.run
+# ---------------------------------------------------------------------------
+
+- name: Remove run file when stack is not expected to be running
+  become: true
+  become_user: "{{ mesh_17711_stack__ops_user }}"
+  ansible.builtin.file:
+    path: "{{ mesh_17711_stack__run_file }}"
+    state: absent
+  when: mesh_17711_stack__action in ["stop", "disable", "undeploy"]
+  tags:
+    - mesh_17711_stack
+    - stack
+    - stack_state
+    - stack_stop
+
+- name: Write run file when stack should be running
+  become: true
+  become_user: "{{ mesh_17711_stack__ops_user }}"
+  ansible.builtin.copy:
+    dest: "{{ mesh_17711_stack__run_file }}"
+    mode: "0644"
+    content: |
+      stack: "{{ mesh_17711_stack__name }}"
+      target: "{{ mesh_17711_stack__quadlet_target_unit }}.target"
+      state: "running"
+      last_action: "{{ mesh_17711_stack__action }}"
+  when: mesh_17711_stack__action in ["deploy", "start", "restart"]
+  tags:
+    - mesh_17711_stack
+    - stack
+    - stack_state
+    - stack_start

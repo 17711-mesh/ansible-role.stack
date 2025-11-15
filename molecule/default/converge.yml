@@ -1,0 +1,63 @@
+---
+- name: Converge
+  hosts: all
+  gather_facts: false
+  become: true
+
+  vars:
+    mesh_17711_stack__name: "demo"
+    mesh_17711_stack__user: "ops"
+    mesh_17711_stack__ops_user: "ops"
+    mesh_17711_stack__manage_user: true
+
+    mesh_17711_stack__quadlet_dir: "/home/ops/.config/containers/systemd"
+    mesh_17711_stack__run_dir: "/home/ops/.config/containers/17711/stack/run"
+
+    mesh_17711_stack__compose_file_path: "/tmp/demo-stack.compose.yml"
+    mesh_17711_stack__compose_role_path: "mesh_17711.compose_to_quadlet"
+
+    mesh_17711_stack__unit_name: "stack-demo"
+    mesh_17711_stack__quadlet_target_unit: "stack-demo"
+
+    mesh_17711_stack__ensure_present: true
+    mesh_17711_stack__state: "started"
+    mesh_17711_stack__enable: true
+    mesh_17711_stack__action: "deploy"
+    mesh_17711_stack__enable_linger: false
+
+  tasks:
+    - name: Ensure stack user exists (explicit)
+    # Optionnel, mais robuste si defaults changent
+      ansible.builtin.user:
+        name: "{{ mesh_17711_stack__user }}"
+        state: present
+        create_home: true
+        shell: /bin/bash
+
+    - name: Write demo compose file for the stack
+      ansible.builtin.copy:
+        dest: "{{ mesh_17711_stack__compose_file_path }}"
+        owner: "{{ mesh_17711_stack__user }}"
+        group: "{{ mesh_17711_stack__user }}"
+        mode: "0644"
+        content: |
+          version: "3.8"
+          services:
+            demo:
+              image: docker.io/library/nginx:alpine
+              networks:
+                - default
+              volumes:
+                - demo-data:/usr/share/nginx/html:ro
+
+          networks:
+            default:
+              driver: bridge
+
+          volumes:
+            demo-data:
+              driver: local
+
+    - name: Run mesh_17711.stack role (generic stack orchestration)
+      ansible.builtin.import_role:
+        name: "{{ playbook_dir }}/../.."
